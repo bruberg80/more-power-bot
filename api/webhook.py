@@ -213,6 +213,10 @@ async def handle_webhook(request):
     await dp.feed_update(bot, update)
     return web.Response()
 
+# ===== ПРИЛОЖЕНИЕ ДЛЯ VERCEL =====
+app = web.Application()
+app.router.add_post('/', handle_webhook)  # Vercel уже маршрутизирует на /api/webhook
+
 # ===== ЗАПУСК ПРИЛОЖЕНИЯ =====
 app = web.Application()
 app.router.add_post('/api/webhook', handle_webhook)
