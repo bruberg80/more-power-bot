@@ -5,6 +5,7 @@ from datetime import datetime
 from fastapi import FastAPI, Request
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
 from aiogram.filters import CommandStart
 from aiogram.types import (
     Message,
@@ -23,7 +24,11 @@ ADMIN_ID = int(os.environ["ADMIN_ID"])
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-bot = Bot(token=BOT_TOKEN, parse_mode=ParseMode.HTML)
+# aiogram 3.7+: parse_mode задаётся через DefaultBotProperties, а не в Bot()
+bot = Bot(
+    token=BOT_TOKEN,
+    default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+)
 dp = Dispatcher(storage=MemoryStorage())
 app = FastAPI()
 
@@ -119,7 +124,6 @@ async def ask_lead(message: Message):
 @dp.message(F.text)
 async def unknown(message: Message):
     lines = [l.strip() for l in message.text.splitlines() if l.strip()]
-    # если сообщений много строк — считаем это заявкой
     if len(lines) >= 3:
         admin_text = (
             "🔔 <b>Новая заявка с сайта More Power</b>\n\n"
@@ -128,7 +132,7 @@ async def unknown(message: Message):
             + f"\n\n⏰ {datetime.now().strftime('%d.%m.%Y %H:%M')}"
         )
         try:
-            await bot.send_message(ADMIN_ID, admin_text, parse_mode=ParseMode.HTML)
+            await bot.send_message(ADMIN_ID, admin_text)
             await message.answer(
                 "✅ <b>Заявка принята!</b>\n\nИнженер свяжется с вами в течение 2 часов.",
                 reply_markup=main_menu(),
@@ -149,4 +153,4 @@ async def _handle(request: Request):
 app.add_api_route("/api/webhook", _handle, methods=["POST"])
 app.add_api_route("/", _handle, methods=["POST"])
 
-logger.info("More Power bot loaded (FastAPI/Vercel)")
+logger.info("More Power bot loaded (FastAPI/Vercel, aiogram 3.15)")
