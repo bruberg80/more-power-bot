@@ -19,12 +19,12 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 # ===== НАСТРОЙКИ =====
 BOT_TOKEN = os.environ["BOT_TOKEN"]
+# ID канала заявок (например: -1005748858481) или личный ID админа
 ADMIN_ID = int(os.environ["ADMIN_ID"])
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# aiogram 3.7+: parse_mode задаётся через DefaultBotProperties, а не в Bot()
 bot = Bot(
     token=BOT_TOKEN,
     default=DefaultBotProperties(parse_mode=ParseMode.HTML),
@@ -32,7 +32,7 @@ bot = Bot(
 dp = Dispatcher(storage=MemoryStorage())
 app = FastAPI()
 
-# ===== КЛАВИАТУРА =====
+# ===== КЛАВИАТУРА ГЛАВНОГО МЕНЮ =====
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
@@ -43,18 +43,40 @@ def main_menu() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="📞 Связаться с инженером")],
         ],
         resize_keyboard=True,
+        one_time_keyboard=False,
     )
 
 # ===== ПРИВЕТСТВИЕ =====
 @dp.message(CommandStart())
 async def cmd_start(message: Message):
-    await message.answer(
-        "Здравствуйте! 👋\n\n"
-        "Я помощник <b>More Power</b> — инженерного бутика автономных систем.\n\n"
-        "Помогу рассчитать систему резервирования для вашего дома, "
-        "расскажу о комплектах и монтаже.\n\nВыберите интересующий пункт:",
-        reply_markup=main_menu(),
-    )
+    """
+    Обработка /start. Поддерживает deep link:
+    /start site — пришёл с сайта
+    /start — общее приветствие
+    """
+    # Проверяем, откуда пришёл пользователь (параметр после /start)
+    args = message.text.split(maxsplit=1)
+    source = args[1].strip().lower() if len(args) > 1 else ""
+
+    if source == "site":
+        greeting = (
+            "Здравствуйте! 👋\n\n"
+            "Вижу, вы пришли с сайта <b>more-power.ru</b>.\n\n"
+            "Я помощник <b>More Power</b> — инженерного бутика автономных систем.\n"
+            "Помогу рассчитать систему резервирования для вашего дома, "
+            "расскажу о комплектах и монтаже.\n\n"
+            "Выберите интересующий пункт:"
+        )
+    else:
+        greeting = (
+            "Здравствуйте! 👋\n\n"
+            "Я помощник <b>More Power</b> — инженерного бутика автономных систем.\n\n"
+            "Помогу рассчитать систему резервирования для вашего дома, "
+            "расскажу о комплектах и монтаже.\n\n"
+            "Выберите интересующий пункт:"
+        )
+
+    await message.answer(greeting, reply_markup=main_menu())
 
 @dp.message(F.text == "📊 Рассчитать автономию")
 async def calc_autonomy(message: Message):
@@ -124,24 +146,40 @@ async def ask_lead(message: Message):
 @dp.message(F.text)
 async def unknown(message: Message):
     lines = [l.strip() for l in message.text.splitlines() if l.strip()]
+
+    # Если сообщение похоже на заявку (3+ строк) — отправляем в канал
     if len(lines) >= 3:
+        # Определяем источник: если есть username — показываем, иначе "аноним"
+        username = message.from_user.username or None
+        user_display = f"@{username}" if username else "без username"
+
         admin_text = (
             "🔔 <b>Новая заявка с сайта More Power</b>\n\n"
-            f"👤 @{message.from_user.username or 'нет username'} (ID: {message.from_user.id})\n\n"
+            f"👤 {user_display}\n"
+            f"🆔 ID: <code>{message.from_user.id}</code>\n\n"
             + "\n".join(lines)
             + f"\n\n⏰ {datetime.now().strftime('%d.%m.%Y %H:%M')}"
         )
+
         try:
             await bot.send_message(ADMIN_ID, admin_text)
             await message.answer(
-                "✅ <b>Заявка принята!</b>\n\nИнженер свяжется с вами в течение 2 часов.",
+                "✅ <b>Заявка принята!</b>\n\n"
+                "Инженер свяжется с вами в течение 2 часов в рабочее время.",
                 reply_markup=main_menu(),
             )
         except Exception as e:
-            logger.error(f"Не удалось отправить заявку: {e}")
-            await message.answer("⚠️ Не удалось отправить заявку. Напишите напрямую.", reply_markup=main_menu())
+            logger.error(f"Не удалось отправить заявку в канал: {e}")
+            await message.answer(
+                "⚠️ Не удалось отправить заявку. Напишите напрямую инженеру.",
+                reply_markup=main_menu(),
+            )
     else:
-        await message.answer("Выберите пункт из меню:", reply_markup=main_menu())
+        # Короткое сообщение — не заявка, предлагаем меню
+        await message.answer(
+            "Выберите пункт из меню:",
+            reply_markup=main_menu(),
+        )
 
 # ===== WEBHOOK-ТОЧКА ДЛЯ VERCEL =====
 async def _handle(request: Request):
