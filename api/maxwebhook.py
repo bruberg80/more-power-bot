@@ -29,16 +29,27 @@ app = FastAPI()
 
 
 async def max_send(user_id, text):
-    """Отправка сообщения пользователю в MAX через user_id."""
+    """Отправка сообщения пользователю в MAX."""
     try:
         async with httpx.AsyncClient(timeout=10, verify=False) as c:
-            # Пробуем формат с user_id в корне
-            payload = {"user_id": user_id, "text": text}
-            logger.info(f"MAX send payload: {payload}")
-            r = await c.post(f"{MAX_API}/messages", headers=MAX_HEADERS, json=payload)
-            logger.info(f"MAX send response: {r.status_code} {r.text}")
-            if r.status_code != 200:
-                logger.error(f"MAX send failed: {r.text}")
+            # Формат 1: recipient с user_id
+            payload1 = {
+                "recipient": {"user_id": user_id},
+                "body": {"text": text}
+            }
+            logger.info(f"MAX send payload1: {payload1}")
+            r1 = await c.post(f"{MAX_API}/messages", headers=MAX_HEADERS, json=payload1)
+            logger.info(f"MAX send response1: {r1.status_code} {r1.text}")
+            
+            if r1.status_code != 200:
+                # Формат 2: recipient с chat_id как строка
+                payload2 = {
+                    "recipient": {"chat_id": str(user_id)},
+                    "body": {"text": text}
+                }
+                logger.info(f"MAX send payload2: {payload2}")
+                r2 = await c.post(f"{MAX_API}/messages", headers=MAX_HEADERS, json=payload2)
+                logger.info(f"MAX send response2: {r2.status_code} {r2.text}")
     except Exception as e:
         logger.error(f"MAX send error: {e}")
 
