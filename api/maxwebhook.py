@@ -29,19 +29,18 @@ app = FastAPI()
 
 
 async def max_send(chat_id, text):
-    """Отправка сообщения пользователю в MAX."""
+    """Отправка сообщения пользователю в MAX (вложенная структура recipient/body)."""
     try:
         async with httpx.AsyncClient(timeout=10, verify=False) as c:
-            # Пробуем формат с chat_id как строка
-            r = await c.post(f"{MAX_API}/messages", headers=MAX_HEADERS,
-                             json={"chat_id": str(chat_id), "text": text})
+            # MAX API требует вложенную структуру, как в входящих сообщениях
+            payload = {
+                "recipient": {"chat_id": chat_id},
+                "body": {"text": text}
+            }
+            r = await c.post(f"{MAX_API}/messages", headers=MAX_HEADERS, json=payload)
             logger.info(f"MAX send response: {r.status_code} {r.text}")
             if r.status_code != 200:
-                # Если не получилось с chat_id, пробуем с user_id
-                logger.warning(f"MAX send failed with chat_id, trying user_id...")
-                r2 = await c.post(f"{MAX_API}/messages", headers=MAX_HEADERS,
-                                  json={"user_id": str(chat_id), "text": text})
-                logger.info(f"MAX send response (user_id): {r2.status_code} {r2.text}")
+                logger.error(f"MAX send failed: {r.text}")
     except Exception as e:
         logger.error(f"MAX send error: {e}")
 
