@@ -10,7 +10,7 @@ from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
-# Отключаем SSL предупреждения (для MAX API с российским сертификатом)
+# Отключаем SSL предупреждения (MAX использует российский сертификат)
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # ===== НАСТРОЙКИ =====
