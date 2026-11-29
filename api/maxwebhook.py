@@ -3,7 +3,7 @@ import logging
 from datetime import datetime
 
 import httpx
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
@@ -39,9 +39,9 @@ async def max_send(chat_id, text):
 async def max_webhook(request: Request):
     logger.info("=== MAX WEBHOOK CALLED ===")
     data = await request.json()
-    logger.info(f"MAX data: {data}")
     ut = data.get("update_type")
 
+    # --- запуск бота ---
     if ut == "bot_started":
         chat_id = data.get("chat_id")
         payload = (data.get("payload") or "").lower()
@@ -52,13 +52,18 @@ async def max_webhook(request: Request):
             "1. Город\n2. Площадь (м²)\n3. Газ. котёл (да/нет/планируется)\n4. Телефон или @telegram")
         return {"ok": True}
 
+    # --- новое сообщение ---
     if ut == "message_created":
         msg = data.get("message", {})
-        chat_id = data.get("chat_id") or msg.get("chat_id")
-        user = data.get("user") or msg.get("sender") or {}
-        user_id = user.get("user_id")
-        username = user.get("username") or ""
-        text = (msg.get("text") or data.get("text") or "").strip()
+        recipient = msg.get("recipient", {})
+        sender = msg.get("sender", {})
+        body = msg.get("body", {})
+
+        # Реальные пути к данным в MAX (см. логи)
+        chat_id = recipient.get("chat_id") or data.get("chat_id")
+        user_id = sender.get("user_id") or recipient.get("user_id")
+        username = sender.get("username") or sender.get("nickname") or ""
+        text = (body.get("text") or "").strip()
 
         if not chat_id or not text:
             logger.warning(f"MAX: нет chat_id/text: {data}")
