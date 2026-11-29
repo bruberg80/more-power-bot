@@ -166,7 +166,8 @@ async def max_webhook(request: Request):
             who = f"@{username}" if username else "без username"
             lead = (f"🔔 Новая заявка (MAX)\n\n👤 {who}\n🆔 {user_id}\n\n"
                     + "\n".join(lines) + f"\n\n⏰ {datetime.now():%d.%m.%Y %H:%M}")
-            await max_send(ADMIN_ID, lead)
+            # Отправляем в Telegram-канал через Telegram API
+            await tg_bot.send_message(ADMIN_ID, lead)
             await max_send(chat_id, "✅ Заявка принята! Инженер свяжется в течение 2 часов.")
         else:
             await max_send(chat_id,
