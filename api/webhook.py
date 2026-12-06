@@ -2,7 +2,7 @@ import os
 import logging
 from datetime import datetime
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
@@ -20,6 +20,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 # ===== НАСТРОЙКИ =====
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ADMIN_ID = int(os.environ["ADMIN_ID"])
+SECRET_TOKEN = os.environ.get("TELEGRAM_SECRET_TOKEN", "") # Добавьте эту переменную в Vercel!
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -168,8 +169,14 @@ async def unknown(message: Message):
             reply_markup=main_menu(),
         )
 
-# ===== WEBHOOK =====
+# ===== WEBHOOK С ЗАЩИТОЙ =====
 async def _handle(request: Request):
+    # Проверка секретного токена, чтобы никто кроме Telegram не мог слать запросы
+    if SECRET_TOKEN:
+        token_from_header = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
+        if token_from_header != SECRET_TOKEN:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
     data = await request.json()
     update = Update.model_validate(data, context={"bot": bot})
     await dp.feed_update(bot, update)
