@@ -1,22 +1,17 @@
 import os
 import logging
 from datetime import datetime
-import urllib3
-
 import httpx
-from fastapi import FastAPI, Request
-
+from fastapi import FastAPI, Request, HTTPException
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-
-# Отключаем SSL предупреждения
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # ===== НАСТРОЙКИ =====
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ADMIN_ID = int(os.environ["ADMIN_ID"])
 MAX_TOKEN = os.environ["MAX_TOKEN"]
+MAX_SECRET_TOKEN = os.environ.get("MAX_SECRET_TOKEN", "") # Добавьте эту переменную в Vercel!
 
 MAX_API = "https://platform-api2.max.ru"
 MAX_HEADERS = {"Authorization": MAX_TOKEN, "Content-Type": "application/json"}
@@ -79,7 +74,6 @@ CONTACT_TEXT = (
 
 # ===== КЛАВИАТУРА ДЛЯ MAX =====
 def main_menu():
-    """Создает inline-клавиатуру для MAX API."""
     return [
         {
             "type": "inline_keyboard",
@@ -98,7 +92,7 @@ def main_menu():
 async def max_send(user_id, text, keyboard=None):
     """Отправка сообщения пользователю в MAX."""
     try:
-        async with httpx.AsyncClient(timeout=10, verify=False) as c:
+        async with httpx.AsyncClient(timeout=10) as c: # Убрали verify=False!
             payload1 = {
                 "recipient": {"user_id": user_id},
                 "body": {"text": text}
@@ -120,8 +114,14 @@ async def max_send(user_id, text, keyboard=None):
         logger.error(f"MAX send error: {e}")
 
 
-@app.post("/api/max-webhook")
+@app.post("/api/maxwebhook")
 async def max_webhook(request: Request):
+    # Проверка секретного токена
+    if MAX_SECRET_TOKEN:
+        token_from_header = request.headers.get("X-Max-Bot-Api-Secret")
+        if token_from_header != MAX_SECRET_TOKEN:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
     logger.info("=== MAX WEBHOOK CALLED ===")
     data = await request.json()
     logger.info(f"MAX data: {data}")
@@ -130,7 +130,6 @@ async def max_webhook(request: Request):
     msg = data.get("message", {})
     callback = data.get("callback", {})
 
-    # Извлекаем ID пользователя (в MAX это sender, в отличие от Telegram)
     user_id = (
         msg.get("sender", {}).get("user_id") or 
         msg.get("recipient", {}).get("user_id") or 
@@ -141,9 +140,7 @@ async def max_webhook(request: Request):
     text = msg.get("body", {}).get("text", "").strip()
     payload = callback.get("payload", "").strip()
 
-    # --- Запуск бота ---
     if ut == "bot_started" or text.startswith("/start") or (msg and data.get("payload") is not None):
-        # Определяем источник (сайт или нет)
         payload_start = (data.get("payload") or "").lower() or (text.split(maxsplit=1)[1].strip().lower() if len(text.split()) > 1 else "")
         head = "Вижу, вы с сайта more-power.ru.\n\n" if payload_start == "site" else ""
         
@@ -157,7 +154,6 @@ async def max_webhook(request: Request):
             )
         return {"ok": True}
 
-    # --- Обработка нажатий на кнопки (callbacks) ---
     if ut == "message_callback":
         if not user_id:
             return {"ok": True}
@@ -173,12 +169,10 @@ async def max_webhook(request: Request):
             await max_send(user_id, CONTACT_TEXT)
         return {"ok": True}
 
-    # --- Новое сообщение (текст) ---
     if ut == "message_created" or (msg and not ut):
         if not user_id or not text:
             return {"ok": True}
 
-        # Проверка нажатия на кнопки (если пользователь напишет текст кнопки)
         if text == "📊 Рассчитать автономию":
             await max_send(user_id, CALC_TEXT, keyboard=main_menu())
             return {"ok": True}
@@ -195,7 +189,6 @@ async def max_webhook(request: Request):
             await max_send(user_id, CONTACT_TEXT)
             return {"ok": True}
 
-        # Сбор заявки (если больше 3 строк)
         lines = [l.strip() for l in text.splitlines() if l.strip()]
         if len(lines) >= 3:
             sender = msg.get("sender", {})
